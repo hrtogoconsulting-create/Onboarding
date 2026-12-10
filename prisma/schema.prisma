@@ -1,0 +1,212 @@
+// Model podataka aplikacije za onboarding i offboarding.
+// Osjetljivi podaci (OIB, nalaz medicine rada) žive SAMO u tablici ZnrZapis.
+// Ostali dijelovi aplikacije vide samo status (znrStatus) na zapisu Dolazak.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Uloga {
+  HROPS
+  ZNR
+  VODITELJ
+  HRBP
+  IT_NABAVA
+  MENTOR
+  ZAPOSLENIK
+}
+
+enum ZnrStatus {
+  CEKA          // čeka uputnicu, termin ili nalaz
+  ZELENO        // sposoban (ili pregled nije potreban)
+  STOP          // nije sposoban
+}
+
+enum Nalaz {
+  SPOSOBAN
+  SPOSOBAN_UZ_OGRANICENJE
+  NIJE_SPOSOBAN
+}
+
+enum StatusZadatka {
+  OTVOREN
+  GOTOV
+  NE_TREBA
+  STOP
+}
+
+enum Faza {
+  PRIPREMA         // uvezen iz HR+, čeka ZNR i zapošljavanje
+  ZAPOSLEN         // HROPS potvrdio zapošljavanje u HR+
+  ONBOARDING       // od prvog dana
+  ZATVOREN
+  ODUSTAO          // npr. nije sposoban
+}
+
+model Poduzece {
+  id        String     @id @default(cuid())
+  naziv     String     @unique
+  kratica   String     @unique
+  aktivno   Boolean    @default(true)
+  dolasci   Dolazak[]
+  rokovi    Rok[]
+  korisnici Korisnik[]
+}
+
+model Pozicija {
+  id                 String   @id @default(cuid())
+  naziv              String   @unique
+  razina             String?
+  posebniRizik       Boolean  @default(false)
+  lijecnickiPregled  Boolean  @default(false)
+  radnaOprema        String?
+  itPaket            String?
+  sluzbeniAuto       Boolean  @default(false)
+  edukacije          String?
+}
+
+// Rokovi su u danima; mogu se razlikovati po poduzeću (poduzeceId = null znači zadano za sve).
+model Rok {
+  id          String    @id @default(cuid())
+  kljuc       String    // npr. "uputnica_radnih_dana", "voditelj_radnih_dana"
+  opis        String
+  dana        Int
+  poduzece    Poduzece? @relation(fields: [poduzeceId], references: [id])
+  poduzeceId  String?
+
+  @@unique([kljuc, poduzeceId])
+}
+
+model Korisnik {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  imePrezime   String
+  lozinkaHash  String
+  uloge        Uloga[]
+  poduzece     Poduzece? @relation(fields: [poduzeceId], references: [id])
+  poduzeceId   String?
+  aktivan      Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  sesije       Sesija[]
+}
+
+model Sesija {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  korisnik   Korisnik @relation(fields: [korisnikId], references: [id], onDelete: Cascade)
+  korisnikId String
+  istjece    DateTime
+  createdAt  DateTime @default(now())
+}
+
+// Jedan zapis = jedan dolazak zaposlenika. NEMA OIB-a ni nalaza.
+model Dolazak {
+  id               String     @id @default(cuid())
+  kadrovskiKljuc   String
+  imePrezime       String
+  poduzece         Poduzece   @relation(fields: [poduzeceId], references: [id])
+  poduzeceId       String
+  pozicija         String
+  odjel            String
+  voditeljIme      String
+  voditeljEmail    String
+  emailZaposlenika String
+  prviDan          DateTime   @db.Date
+  krajProbnog      DateTime   @db.Date
+  posebniRizik     Boolean    @default(false)
+  // upisuje voditelj (faza 2)
+  mentorIme        String?
+  mentorEmail      String?
+  buddyIme         String?
+  smjena           String?
+  mjestoJavljanja  String?
+  doceka           String?
+  faza             Faza       @default(PRIPREMA)
+  znrStatus        ZnrStatus  @default(CEKA)
+  uvoz             Uvoz?      @relation(fields: [uvozId], references: [id])
+  uvozId           String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  znrZapis         ZnrZapis?
+  zadaci           Zadatak[]
+  emailovi         Email[]
+
+  @@unique([kadrovskiKljuc, poduzeceId, prviDan])
+}
+
+// Vidi SAMO uloga ZNR. Ostali dobivaju samo Dolazak.znrStatus.
+model ZnrZapis {
+  id              String    @id @default(cuid())
+  dolazak         Dolazak   @relation(fields: [dolazakId], references: [id], onDelete: Cascade)
+  dolazakId       String    @unique
+  oib             String
+  posebniRizik    Boolean
+  zaprimljeno     DateTime  @default(now())
+  uputnicaPoslana DateTime?
+  termin          DateTime?
+  nalaz           Nalaz?
+  datumNalaza     DateTime?
+  napomena        String?
+}
+
+model Zadatak {
+  id            String        @id @default(cuid())
+  dolazak       Dolazak       @relation(fields: [dolazakId], references: [id], onDelete: Cascade)
+  dolazakId     String
+  uloga         Uloga
+  vrsta         String        // npr. "ZNR_UPUTNICA", "HROPS_ZAPOSLITI"
+  opis          String
+  rok           DateTime      @db.Date
+  status        StatusZadatka @default(OTVOREN)
+  eskaliran     Boolean       @default(false)
+  zavrsioId     String?
+  zavrsioIme    String?
+  zavrseno      DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@index([uloga, status])
+}
+
+model Uvoz {
+  id          String    @id @default(cuid())
+  datoteka    String
+  uvezaoId    String
+  uvezaoIme   String
+  redova      Int
+  uvezeno     Int
+  greske      Json
+  createdAt   DateTime  @default(now())
+  dolasci     Dolazak[]
+}
+
+// Testni način: emailovi se NE šalju, nego spremaju ovdje i mogu se pregledati u aplikaciji.
+model Email {
+  id         String    @id @default(cuid())
+  od         String
+  za         String
+  predmet    String
+  tijelo     String
+  nacin      String    @default("TEST")
+  dolazak    Dolazak?  @relation(fields: [dolazakId], references: [id], onDelete: SetNull)
+  dolazakId  String?
+  createdAt  DateTime  @default(now())
+}
+
+// Svaka promjena zapisa: tko, kada, što.
+model Revizija {
+  id         String   @id @default(cuid())
+  korisnikId String?
+  korisnik   String?
+  radnja     String
+  entitet    String
+  entitetId  String?
+  detalji    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entitet, entitetId])
+}
