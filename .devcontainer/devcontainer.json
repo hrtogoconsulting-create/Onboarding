@@ -1,0 +1,10 @@
+{
+  "name": "Onboarding – testna verzija",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/onboarding",
+  "postCreateCommand": "npm ci && npx prisma migrate deploy && npm run db:seed && npm run build",
+  "postAttachCommand": "npm start",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Aplikacija", "onAutoForward": "openBrowser" } }
+}
