@@ -57,3 +57,11 @@ tests/                   automatski testovi pravila
 - Dvofaktorska prijava za HROPS, ZNR i HRBP (planirano prije pilota)
 - Obrazac uputnice (PDF) i email medicine rada
 - Primjer CSV izvoza iz HR+ s izmišljenim podacima, da potvrdimo nazive stupaca
+
+## Isprobavanje bez instalacije (GitHub Codespaces)
+
+1. Na stranici repozitorija kliknite zeleni gumb **Code** → kartica **Codespaces** → **Create codespace** (na grani s ovim kodom).
+2. Pričekajte nekoliko minuta dok se sve pripremi. Aplikacija se otvara sama u novoj kartici preglednika
+   (ako se ne otvori: kartica **Ports** dolje → redak „Aplikacija” → ikona globusa).
+3. Prijavite se jednim od probnih korisnika s lozinkom `Demo2026!`. Svi podaci su izmišljeni, a emailovi se ne šalju.
+4. Kad završite, codespace ugasite (Code → Codespaces → … → Delete) da ne troši besplatne sate.
